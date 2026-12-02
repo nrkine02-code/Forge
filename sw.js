@@ -1,5 +1,5 @@
 /* Forge — mode hors ligne : l'application est gardée en mémoire sur l'appareil */
-const VERSION = 'forge-v1.1.0';
+const VERSION = 'forge-v1.4.0';
 const SHELL = ['./', './index.html', './styles.css', './data.js', './engine.js', './anim.js', './icons.js', './app.js',
   './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-192.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 

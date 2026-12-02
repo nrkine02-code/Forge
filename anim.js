@@ -85,14 +85,14 @@ const ANIMS = {
   incline: { kf: [{ H: [122, 150], t: 230, A: [152, 184], W: [95, 64] }, { H: [122, 150], t: 230, A: [152, 184], W: [100, 104] }], props: 'benchIncline', eqAt: 'W', hl: ['pecs', 'epaules'] },
   fly: { kf: [{ H: [122, 142], t: 270, A: [152, 184], a: 180, f: 172 }, { H: [122, 142], t: 270, A: [152, 184], a: 80, f: 95 }], props: 'benchFlat', eqAt: 'W', hl: ['pecs'] },
   crossover: { kf: [st({ t: 172, a: 112, f: 104 }), st({ t: 172, a: 40, f: 60 })], cable: [40, 40], hl: ['pecs'] },
-  pushup: { kf: [{ line: [[21, 182], [142, 130]], W: [140, 184], eb: -1, ft: 160 }, { line: [[21, 182], [150, 172]], W: [140, 184], eb: -1, ft: 160 }], hl: ['pecs', 'triceps'] },
+  pushup: { kf: [{ line: [[21, 182], [142, 130]], W: [140, 184], eb: -1, ft: 50 }, { line: [[21, 182], [150, 172]], W: [140, 184], eb: -1, ft: 50 }], hl: ['pecs', 'triceps'] },
   pike: { kf: [{ H: [100, 112], t: 35, A: [55, 184], W: [150, 184], ft: 140 }, { H: [100, 108], t: 55, A: [55, 184], W: [150, 184], eb: -1, ft: 140 }], hl: ['epaules', 'triceps'] },
   dip: { kf: [{ H: [101.6, 117.8], t: 175, h: 20, k: -60, W: [110, 120], eb: -1 }, { H: [95.6, 145.8], t: 175, h: 20, k: -60, W: [110, 120], eb: -1 }], props: 'dipbar', hl: ['triceps', 'pecs'] },
-  pullup: { kf: [{ H: [113, 132], t: 178, h: 5, k: -20, W: [120, 30] }, { H: [113, 92], t: 178, h: 5, k: -20, W: [120, 30], eb: -1 }], props: 'bar', hl: ['dos', 'biceps'] },
+  pullup: { front: true, kf: [{ grip: 36, dy: -8, lg: 3 }, { grip: 36, dy: -40, lg: 3 }], props: 'frontbar', hl: ['dos', 'biceps'] },
   pulldown: { kf: [{ H: [90, 150], t: 190, h: 90, k: -5, W: [92, 40] }, { H: [90, 150], t: 196, h: 90, k: -5, W: [96, 98], eb: -1 }], props: 'seatLow', cable: [95, -10], eqAt: 'W', hl: ['dos', 'biceps'] },
   row: { kf: [{ H: [80, 108], t: 105, A: [100, 184], W: [130, 150] }, { H: [80, 108], t: 105, A: [100, 184], W: [116, 110], eb: -1 }], eqAt: 'W', hl: ['dos', 'biceps'] },
   seatedrow: { kf: [{ H: [70, 150], t: 165, A: [135, 172], W: [124, 112] }, { H: [70, 150], t: 186, A: [135, 172], W: [88, 116], eb: -1 }], cable: [190, 160], props: 'floorSeat', hl: ['dos'] },
-  invrow: { kf: [{ line: [[10, 182], [138, 152]], W: [150, 100], ft: 30 }, { line: [[10, 182], [124, 115]], W: [150, 100], eb: -1, ft: 30 }], props: 'lowbar', hl: ['dos', 'biceps'] },
+  invrow: { kf: [{ line: [[10, 182], [138, 152]], W: [150, 100], ft: 30 }, { line: [[10, 182], [124, 115]], W: [150, 100], eb: -1, ft: 50 }], props: 'lowbar', hl: ['dos', 'biceps'] },
   pullover: { kf: [{ H: [122, 142], t: 270, A: [152, 184], a: 175, f: 172 }, { H: [122, 142], t: 270, A: [152, 184], a: 285, f: 282 }], props: 'benchFlat', eqAt: 'W', hl: ['dos', 'pecs'] },
   shrug: { kf: [st({ sh: 0 }), st({ sh: 7 })], eqAt: 'W', hl: ['dos'] },
   superman: { kf: [{ H: [110, 180], t: 270, h: 90, k: 90, a: 270, f: 270, ft: 180 }, { H: [110, 180], t: 258, h: 100, k: 102, a: 255, f: 252, ft: 190 }], prone: true, hl: ['dos', 'fessiers'] },
@@ -230,6 +230,7 @@ function drawFront(p, def, eqKind) {
   const dy = p.dy || 0, cx = 100;
   const sh = 52 + dy, hip = 104 + dy;
   const out = [`<line x1="0" y1="${GROUND}" x2="200" y2="${GROUND}" stroke="${C.prop}" stroke-width="2"/>`];
+  if (def.props === 'frontbar') out.push(`<line x1="40" y1="0" x2="40" y2="190" stroke="${C.prop}" stroke-width="5"/><line x1="160" y1="0" x2="160" y2="190" stroke="${C.prop}" stroke-width="5"/>`);
   const Ls = [cx - 15, sh], Rs = [cx + 15, sh], Lh = [cx - 8, hip], Rh = [cx + 8, hip];
   const lgL = p.lgL ?? p.lg ?? 4, lgR = p.lgR ?? p.lg ?? 4;
   const legL = add(Lh, -lgL, 82), legR = add(Rh, lgR, 82);
@@ -238,12 +239,19 @@ function drawFront(p, def, eqKind) {
   out.push(`<path d="M${cx - 17} ${sh - 2} L${cx + 17} ${sh - 2} L${cx + 10} ${hip} L${cx - 10} ${hip} Z" fill="${C.near}" stroke="${C.near}" stroke-width="6" stroke-linejoin="round"/>`);
   out.push(`<circle cx="${cx}" cy="${sh - 16}" r="${L.head}" fill="${C.near}"/>`);
   const eb = p.eb || 0;
-  const LE = add(Ls, -p.ab, L.ua), LW = add(LE, -p.ab - eb, L.fa), RE = add(Rs, p.ab, L.ua), RW = add(RE, p.ab + eb, L.fa);
+  let LE, LW, RE, RW;
+  if (p.grip) { // mains fixées sur la barre, coudes vers l'extérieur
+    LW = [cx - p.grip, 0]; RW = [cx + p.grip, 0];
+    const out2 = (S, W, side) => { const c = [1, -1].map(b => { const [a1] = ik2(S, W, L.ua, L.fa, b); return add(S, a1, L.ua); }); return side < 0 ? (c[0][0] < c[1][0] ? c[0] : c[1]) : (c[0][0] > c[1][0] ? c[0] : c[1]); };
+    LE = out2(Ls, LW, -1); RE = out2(Rs, RW, 1);
+  } else { LE = add(Ls, -p.ab, L.ua); LW = add(LE, -p.ab - eb, L.fa); RE = add(Rs, p.ab, L.ua); RW = add(RE, p.ab + eb, L.fa); }
   out.push(seg(Ls, LE, 9, C.near), seg(LE, LW, 8, C.near), seg(Rs, RE, 9, C.near), seg(RE, RW, 8, C.near));
   if ((def.hl || []).includes('fessiers')) out.push(`<circle cx="${cx + 14}" cy="${hip + 2}" r="6.5" fill="${C.hl}"/><circle cx="${cx - 14}" cy="${hip + 2}" r="6.5" fill="${C.hl}"/>`);
   if ((def.hl || []).includes('epaules')) out.push(`<circle cx="${Ls[0]}" cy="${Ls[1]}" r="6.5" fill="${C.hl}"/><circle cx="${Rs[0]}" cy="${Rs[1]}" r="6.5" fill="${C.hl}"/>`);
   if (eqKind === 'db') out.push(equip('db', { W: LW }), equip('db', { W: RW }));
   if (eqKind === 'h') out.push(equip('h', { W: LW }), equip('h', { W: RW }));
+  if (def.props === 'frontbar') out.push(`<line x1="34" y1="0" x2="166" y2="0" stroke="${C.eq}" stroke-width="4" stroke-linecap="round"/>`);
+  if ((def.hl || []).includes('dos')) out.push(`<path d="M${cx - 15} ${sh + 4} L${cx - 9} ${hip - 14}" stroke="${C.hl}" stroke-width="7" stroke-linecap="round"/><path d="M${cx + 15} ${sh + 4} L${cx + 9} ${hip - 14}" stroke="${C.hl}" stroke-width="7" stroke-linecap="round"/>`);
   return out.join('');
 }
 

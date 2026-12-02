@@ -144,7 +144,8 @@ function generatePlan(profile, overrides = {}, opts = {}) {
   const eqSet = equipSet(profile);
   const lvl = profile.level || 1;
   const goal = profile.goal;
-  const sport = SPORTS.find(s => s.id === profile.sport) || SPORTS[0];
+  const sport = mergeSports(sportIds(profile));
+  const budget = profile.duration || 60;
   const start = mondayOf(profile.start || new Date());
   const nWeeks = profile.weeks || 12;
   let days = (profile.days || [0, 2, 4]).slice().sort((a, b) => a - b);
@@ -198,6 +199,7 @@ function generatePlan(profile, overrides = {}, opts = {}) {
       let sess;
       if (goal === 'endu') sess = buildEndurance(profile, sport, eqSet, w, meso, wkEff, phase, si, wDays.length, rot, overrides);
       else sess = buildStrength(profile, sport, eqSet, split[si % split.length], w, meso, wkEff, phase, si, wDays.length, rot, overrides, lvl);
+      fitSession(sess, budget, goal);
       sess.day = d;
       sess.date = isoDate(addDays(start, w * 7 + d));
       sess.key = 'w' + w + '-s' + si;
@@ -208,11 +210,13 @@ function generatePlan(profile, overrides = {}, opts = {}) {
           else b.items.forEach(it => { it.sets = Math.max(1, Math.min(6, (it.sets || 3) + tune.vol)); });
         });
       }
+      sess.est = estSession(sess);
       week.sessions.push(sess);
     });
     weeks.push(week);
   }
-  if (sport.note) notes.unshift(sport.name + ' : ' + sport.note);
+  sport.notes.slice().reverse().forEach(n => notes.unshift(n));
+  if (budget <= 45) notes.push('Séances de ' + budget + ' min : moins d\u2019exercices et de séries, l\u2019essentiel est gardé (mouvements principaux et zones prioritaires).');
   return { weeks, mesos, notes, start: isoDate(start), compWeek };
 }
 
@@ -245,6 +249,7 @@ function buildStrength(profile, sport, eqSet, tplKey, w, meso, wk, phase, si, nD
   if (goal === 'force') nEx = 5;
   if (goal === 'resist') nEx = 6;
   if (sport.endurance && profile.comp) nEx = Math.min(nEx, 5);
+  nEx = Math.max(3, nEx + ({ 30: -2, 45: -1, 60: 0, 75: 1, 90: 1 }[profile.duration || 60] || 0));
   // Zones prioritaires (silhouette) : séance moins chargée ailleurs, exercices ciblés ajoutés en début de séance
   const zones = profile.zones || [];
   const isLowerDay = /bas|jambes|full/.test(tplKey), isUpperDay = /haut|push|pull|full/.test(tplKey);
@@ -280,7 +285,7 @@ function buildStrength(profile, sport, eqSet, tplKey, w, meso, wk, phase, si, nD
     const ex = pickExercise(slot, profile, eqSet, used, rot, si, idx, overrides);
     if (!ex) return;
     used.add(ex.id);
-    items.push({ ex: ex.id, slot: idx, slotName: slot });
+    items.push({ ex: ex.id, slot: idx, slotName: slot, prio: keep.has(slot) || undefined });
   });
 
   // Jour de force (ondulatoire) : lourd / moyen / léger selon la position dans la semaine
@@ -296,6 +301,7 @@ function buildStrength(profile, sport, eqSet, tplKey, w, meso, wk, phase, si, nD
     else if (goal === 'resist') r = resistParams(ex, lvl, meso, wk, phase);
     else r = hyperParams(ex, lvl, meso, wk, phase, isMain);
     if (lowVol) r.sets = Math.max(2, r.sets - 1);
+    if (isMain) r.main = true;
     return r;
   };
 
@@ -354,7 +360,7 @@ function buildEndurance(profile, sport, eqSet, w, meso, wk, phase, si, nDays, ro
   const lvl = profile.level || 1;
   const par = enduParams(null, lvl, meso, wk, phase);
   // Rotation : circuit A, circuit B, puis HIIT (ou 5×9 pour les sports de combat)
-  let kind = ['circ_a', 'circ_b', sport.id === 'combat' ? 'cinq9' : 'hiit'][si % 3];
+  let kind = ['circ_a', 'circ_b', (sport.ids || [sport.id]).includes('combat') && (profile.duration || 60) >= 45 ? 'cinq9' : 'hiit'][si % 3];
   if (nDays <= 2) kind = ['circ_a', 'circ_b'][si % 2];
   const used = new Set();
   if (kind === 'circ_a' || kind === 'circ_b') {
@@ -394,6 +400,71 @@ function buildEndurance(profile, sport, eqSet, w, meso, wk, phase, si, nDays, ro
   return { kind: 'cinq9', tpl: 'cinq9', name: 'Séance 5 × 9', focus: '5 parties de 9 minutes', blocks,
     warmup: ['Échauffement (9 min) : mobilisations articulaires, gainage face et côtés, corde à sauter avec 3 accélérations de 5 s'],
     cooldown: [{ name: 'Relaxation active (9 min)', dose: '', items: [{ ex: null, text: 'Respiration en cohérence cardiaque 3 min' }, { ex: null, text: 'Automassages et étirements légers' }] }], prevStart: [] };
+}
+
+/* ---------- Sports multiples ---------- */
+function sportIds(profile) {
+  let ids = Array.isArray(profile.sports) && profile.sports.length ? profile.sports : [profile.sport];
+  ids = ids.filter(id => id && id !== 'aucun' && SPORTS.some(s => s.id === id));
+  return ids.length ? ids : ['aucun'];
+}
+function mergeSports(ids) {
+  const list = ids.map(id => SPORTS.find(s => s.id === id)).filter(Boolean);
+  if (list.length === 1) return { ...list[0], ids, notes: list[0].note ? [list[0].name + ' : ' + list[0].note] : [] };
+  const emphs = new Set(list.map(s => s.emph || 'full'));
+  const emph = emphs.size === 1 ? [...emphs][0] : (emphs.has('bas') && !emphs.has('haut') ? 'bas' : emphs.has('haut') && !emphs.has('bas') ? 'haut' : 'full');
+  const prev = [...new Set(list.flatMap(s => s.prev || []))];
+  return { id: list[0].id, ids, name: list.map(s => s.name).join(' + '), icon: list[0].icon, emph, prev,
+    plyo: list.some(s => s.plyo), rot: list.some(s => s.rot), endurance: list.some(s => s.endurance),
+    notes: list.filter(s => s.note).map(s => s.name + ' : ' + s.note) };
+}
+
+/* ---------- Durée des séances ---------- */
+const workSec = it => it.time || 40;
+function estSession(s) {
+  let t = s.kind === 'cinq9' ? 540 : 420; // échauffement
+  t += ((s.prevStart || []).length + (s.cooldown || []).length) * 240;
+  (s.blocks || []).forEach(b => {
+    if (b.type === 'circuit') { const r = b.rounds || 3; t += r * b.items.reduce((a, it) => a + workSec(it) + (it.rest || 0), 0) + (r - 1) * (b.rest || 0) + 60; }
+    else { const n = Math.max(...b.items.map(it => it.sets || 3)); t += n * (b.items.reduce((a, it) => a + workSec(it), 0) + (b.rest || 0)) - (b.rest || 0) + 60 * b.items.length; }
+  });
+  if (s.finisher) t += 360;
+  return Math.round(t / 60);
+}
+/* Adapte la séance au temps disponible : on retire d'abord l'accessoire, jamais les mouvements principaux ni les zones prioritaires */
+function fitSession(s, budget, goal) {
+  const over = () => estSession(s) > budget + 2;
+  const singles = () => s.blocks.filter(b => b.type !== 'circuit');
+  const acc = it => !it.main && !it.prio;
+  if (s.kind === 'circuit') {
+    const b = s.blocks[0];
+    while (over() && b.rounds > 2) { b.rounds--; b.items.forEach(it => { it.sets = b.rounds; }); }
+    while (estSession(s) + 6 <= budget && b.rounds < 6) { b.rounds++; b.items.forEach(it => { it.sets = b.rounds; }); }
+    s.focus = b.rounds + ' tours · ' + s.focus.split(' · ').slice(1).join(' · ');
+    return s;
+  }
+  if (s.kind === 'hiit') {
+    while (over() && s.blocks.length > 1) s.blocks.pop();
+    s.focus = s.blocks.length + ' × Tabata (8 × 20 s / 10 s)';
+    return s;
+  }
+  if (s.kind !== 'strength') return s;
+  if (over() && s.finisher) s.finisher = null;
+  if (over() && s.prevStart.length + s.cooldown.length > 1) { while (over() && s.cooldown.length && s.prevStart.length + s.cooldown.length > 1) s.cooldown.pop(); while (over() && s.prevStart.length > 1) s.prevStart.pop(); }
+  // repos plus courts sur les accessoires
+  if (over()) singles().forEach(b => { if (b.items.every(acc) && b.rest > 90) b.rest = 90; });
+  // une série de moins sur les accessoires, en partant de la fin
+  for (let pass = 0; pass < 2 && over(); pass++) for (let k = s.blocks.length - 1; k >= 0 && over(); k--) { const b = s.blocks[k]; if (b.type === 'circuit') continue; b.items.forEach(it => { if (acc(it) && it.sets > 2) it.sets--; }); }
+  // retirer des accessoires (minimum 3 exercices)
+  const count = () => s.blocks.reduce((a, b) => a + b.items.length, 0);
+  for (let k = s.blocks.length - 1; k >= 1 && over() && count() > 3; k--) { if (s.blocks[k].items.every(acc)) s.blocks.splice(k, 1); }
+  // dernier recours : moins de séries sur les mouvements principaux, puis repos raccourcis
+  while (over() && s.blocks.some(b => b.items.some(it => it.main && it.sets > 3))) s.blocks.forEach(b => b.items.forEach(it => { if (it.main && it.sets > 3) it.sets--; }));
+  if (over()) singles().forEach(b => { if (b.rest > 150) b.rest = 150; });
+  for (let k = s.blocks.length - 1; k >= 1 && over() && count() > 3; k--) { if (!s.blocks[k].items.some(it => it.main)) s.blocks.splice(k, 1); }
+  // du temps en plus : +1 série sur les accessoires (max 4)
+  if (budget >= 75) for (const b of singles()) { if (estSession(s) + 4 > budget) break; b.items.forEach(it => { if (acc(it) && it.sets < 4) it.sets++; }); }
+  return s;
 }
 
 /* ---------- Calculs ---------- */

@@ -107,7 +107,6 @@ const EX_RAW = [
   ['rowing_elast', 'Rowing à l’élastique', 'dos', 'biceps', 'hpull', 'poly', 'C', 'elastique', 'seatedrow', 'h', 1, 'Assis jambes tendues, élastique aux pieds|Tire vers le nombril|Serre les omoplates'],
   ['rowing_inverse', 'Rowing inversé (australien)', 'dos', 'biceps', 'hpull', 'poly', 'C', 'traction', 'invrow', null, 1, 'Corps gainé sous la barre|Poitrine vers la barre|Plus les pieds avancent, plus c’est dur'],
   ['rowing_kb', 'Rowing kettlebell', 'dos', 'biceps', 'hpull', 'poly', 'M', 'kb', 'row', 'kb', 1, 'Buste penché, dos plat|Coude le long du corps|Contrôle la descente'],
-  ['rowing_table', 'Rowing sous une table', 'dos', 'biceps', 'hpull', 'poly', 'C', '', 'invrow', null, 1, 'Allongé sous une table solide|Tire la poitrine vers le bord|Corps gainé, talons au sol'],
   ['pullover', 'Pull-over haltère', 'dos', 'pecs', 'vpull', 'iso', 'E', 'halteres,banc', 'pullover', 'db', 2, 'Bras presque tendus|Descends derrière la tête jusqu’à l’étirement|Remonte au-dessus de la poitrine'],
   ['sdt', 'Soulevé de terre', 'dos', 'ischios,fessiers', 'hinge', 'poly', 'M', 'barre', 'deadlift', 'bb', 2, 'Barre contre les tibias|Dos plat, poitrine sortie|Pousse le sol puis verrouille les hanches'],
   ['shrug', 'Shrugs (haussements d’épaules)', 'dos', 'epaules', 'shrug', 'iso', 'C', 'halteres|barre|kb', 'shrug', 'db', 1, 'Bras tendus|Monte les épaules vers les oreilles|Tiens 1 s en haut'],
@@ -307,3 +306,5 @@ const LOWER_SPLITS = {
 };
 /* Séance allégée (check-in) : remplace les mouvements lourds chargés sur la colonne */
 const LIGHT_SWAP = { squat: ['presse', 'goblet', 'squat_pdc'], front_squat: ['goblet', 'presse'], sdt: ['rdl_halt', 'hip_thrust', 'pont'], good_morning: ['pont', 'rdl_halt'], dev_mil: ['dev_halt', 'dev_machine', 'dev_elast'], rowing_barre: ['rowing_halt', 'tirage_horiz'] };
+/* Exercices retirés : alias invisibles pour les anciennes séances enregistrées */
+Object.defineProperty(EXERCISES, 'rowing_table', { get: () => EXERCISES.rowing_inverse, enumerable: false });

@@ -36,8 +36,8 @@ async function keepAwake(on) {
   } catch (e) { wl = null; }
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.getElementById('wo')) keepAwake(true); });
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (view === 'profil') render(); });
-window.addEventListener('appinstalled', () => { installEvt = null; toast('Forge est installée sur ton appareil'); });
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (view === 'profil' || !S.profile) render(); });
+window.addEventListener('appinstalled', () => { installEvt = null; ui.installed = true; toast('Forge est installée sur ton appareil'); if (!S.profile) render(); });
 const isInstalled = () => (window.matchMedia && matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) || navigator.standalone === true;
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { }
 
@@ -207,7 +207,25 @@ const NAV = [['accueil', 'home', 'Accueil'], ['plan', 'plan', 'Mon plan'], ['exe
 function renderNav() {
   $('#nav').innerHTML = `<div class="brand">FORGE<i></i></div>` + NAV.map(([v, i, l]) => `<a href="#${v}" class="${view === v ? 'on' : ''}" data-act="go" data-v="${v}">${ic(i)}<span>${l}</span></a>`).join('') + '<div class="sp"></div>';
 }
+const welcomed = () => { try { return localStorage.getItem('forge-welcome') === '1'; } catch (e) { return true; } };
+function viewWelcome() {
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const steps = ios
+    ? ['Ouvre cette page dans <b>Safari</b>', 'Touche le bouton <b>Partager</b> (carré avec une flèche)', 'Choisis <b>« Sur l\u2019écran d\u2019accueil »</b>, puis <b>Ajouter</b>']
+    : ['Ouvre cette page dans <b>Chrome</b>', 'Touche le menu <b>⋮</b> en haut à droite', 'Choisis <b>« Installer l\u2019application »</b> ou <b>« Ajouter à l\u2019écran d\u2019accueil »</b>'];
+  return `<div class="ob welcome"><div class="brand" style="margin:0;flex-direction:row;gap:10px;font-size:34px">FORGE</div>
+    <h1 class="h1" style="margin-top:26px">Bienvenue !</h1>
+    <p class="mute" style="margin:8px 0 0;max-width:640px">Ton programme de musculation sur plusieurs mois, adapté à ton objectif, ton sport, ton matériel et ton temps. Comment veux-tu utiliser Forge ?</p>
+    ${ui.installed ? `<div class="card" style="margin-top:22px;border-color:var(--ok)"><div class="row">${ic('check')}<div><b>Forge est installée</b><div class="mute small">Ouvre-la depuis l\u2019icône sur ton écran d\u2019accueil, ou continue ici.</div></div></div></div>` : ''}
+    <div class="tiles" style="margin-top:22px">
+      ${tile('welcome-install', '', false, ic('down'), 'Installer l\u2019application', 'Icône sur l\u2019écran d\u2019accueil, plein écran, fonctionne sans Internet. Recommandé.')}
+      ${tile('welcome-web', '', false, ic('device'), 'Continuer sur le site web', 'Utiliser Forge directement dans le navigateur. Tu pourras l\u2019installer plus tard depuis ton profil.')}
+    </div>
+    ${ui.installHelp ? `<div class="card" style="margin-top:18px"><h3 class="h3">${ic('info')} Installer Forge ${ios ? 'sur iPhone / iPad' : 'sur Android'}</h3><ol class="cues" style="margin-top:10px">${steps.map(x => `<li>${x}</li>`).join('')}</ol><p class="mute small" style="margin-top:10px">Ensuite, ouvre Forge depuis la nouvelle icône pour répondre au questionnaire.</p></div>` : ''}
+  </div>`;
+}
 function render() {
+  if (!S.profile && !ui.ob && !welcomed() && !isInstalled()) { $('#nav').style.display = 'none'; $('#app').style.gridTemplateColumns = '1fr'; $('#main').innerHTML = viewWelcome(); $('#main').style.maxWidth = 'none'; $('#main').style.padding = '0'; return; }
   if (!S.profile || ui.ob) { $('#nav').style.display = 'none'; $('#app').style.gridTemplateColumns = '1fr'; $('#main').innerHTML = viewOnboarding(); $('#main').style.maxWidth = 'none'; $('#main').style.padding = '0'; afterRender(); return; }
   $('#nav').style.display = ''; $('#app').style.gridTemplateColumns = ''; $('#main').style.maxWidth = ''; $('#main').style.padding = '';
   renderNav();
@@ -340,10 +358,12 @@ function startPlanSession(w, i, ci, light) {
 }
 
 /* ================= questionnaire ================= */
-const obSteps = d => ['goal', 'sex', ...(d.sex === 'f' ? ['cycle'] : []), 'level', 'sport', 'comp', 'eq', 'zones', 'days', 'weeks', 'recap'];
+const sportsTxt = p => sportIds(p).map(id => SPORTS.find(x => x.id === id).name).join(' + ');
+const durTxt = m => m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) : '') : m + ' min';
+const obSteps = d => ['goal', 'sex', ...(d.sex === 'f' ? ['cycle'] : []), 'level', 'sport', 'comp', 'eq', 'zones', 'days', 'duration', 'weeks', 'recap'];
 function obDraft() {
-  if (!ui.ob) ui.ob = { step: 0, d: S.profile ? JSON.parse(JSON.stringify(S.profile)) : { goal: null, sex: null, cycle: { mode: null, last: '', len: 28 }, zones: [], zonesTouched: false, level: null, sport: null, comp: false, compDate: '', eq: [], days: [], weeks: 12, when: 'now' } };
-  const d = ui.ob.d; d.zones = d.zones || []; d.cycle = d.cycle || { mode: null, last: '', len: 28 };
+  if (!ui.ob) ui.ob = { step: 0, d: S.profile ? JSON.parse(JSON.stringify(S.profile)) : { goal: null, sex: null, cycle: { mode: null, last: '', len: 28 }, zones: [], zonesTouched: false, level: null, sport: null, sports: [], duration: 60, comp: false, compDate: '', eq: [], days: [], weeks: 12, when: 'now' } };
+  const d = ui.ob.d; d.zones = d.zones || []; if (!Array.isArray(d.sports)) d.sports = d.sport ? [d.sport] : []; d.duration = d.duration || 60; d.cycle = d.cycle || { mode: null, last: '', len: 28 };
   return ui.ob;
 }
 function tile(act, v, on, icon, title, sub, extra = '') {
@@ -380,9 +400,10 @@ function viewOnboarding() {
     h = `<div class="tiles">${LEVELS.map(l => tile('ob-set', 'level:' + l.id, d.level === l.id, `<span class="num" style="font-size:26px">${l.id}</span>`, l.name, l.sub + '<br><span class="dim tiny">' + l.desc + '</span>')).join('')}</div>`;
     canNext = !!d.level;
   } else if (step === 'sport') {
-    title = 'Quel sport pratiques-tu ?'; sub = 'Le programme renforce les muscles clés de ton sport et ajoute la prévention adaptée.';
-    h = `<div class="tiles">${SPORTS.map(s => tile('ob-set', 'sport:' + s.id, d.sport === s.id, ic(s.icon), s.name, s.sub || '&nbsp;')).join('')}</div>`;
-    canNext = !!d.sport;
+    title = 'Quels sports pratiques-tu ?'; sub = 'Tu peux en choisir jusqu\u2019à 3. Le programme renforce les muscles clés de chacun et réunit leurs préventions.';
+    h = `<div class="tiles">${SPORTS.map(s => tile('ob-sport', s.id, d.sports.includes(s.id), ic(s.icon), s.name, s.sub || '&nbsp;')).join('')}</div>
+      ${d.sports.length > 1 ? `<p class="mute" style="margin-top:14px">${d.sports.length} sports : ${d.sports.map(id => SPORTS.find(x => x.id === id).name).join(' + ')}</p>` : ''}`;
+    canNext = d.sports.length > 0;
   } else if (step === 'comp') {
     title = 'Loisir ou compétition ?'; sub = 'En compétition, le plan prévoit un affûtage la semaine avant ta date.';
     h = `<div class="tiles">${tile('ob-set', 'comp:0', !d.comp, ic('heart'), 'Loisir', 'Progresser à mon rythme')}${tile('ob-set', 'comp:1', d.comp, ic('trophy'), 'Compétition', 'J’ai une date à préparer')}</div>
@@ -396,18 +417,23 @@ function viewOnboarding() {
     h = `<div class="days">${DAY_NAMES.map((n, i) => `<button class="day ${d.days.includes(i) ? 'on' : ''}" data-act="ob-day" data-v="${i}" aria-pressed="${d.days.includes(i)}"><b>${n.slice(0, 2)}</b><span>${n}</span></button>`).join('')}</div>
       <p class="mute" style="margin-top:16px">${d.days.length ? d.days.length + ' séance' + (d.days.length > 1 ? 's' : '') + ' par semaine · répartition : ' + ((d.zones.some(z => ZONES[z].lower) && !d.zones.some(z => ZONES[z].lower === false) && LOWER_SPLITS[d.days.length]) || SPLITS[d.days.length] || []).map(k => TEMPLATES[k].name).join(' / ') : 'Choisis au moins un jour.'}</p>`;
     canNext = d.days.length > 0;
+  } else if (step === 'duration') {
+    title = 'Combien de temps par séance ?'; sub = 'Échauffement compris. Le nombre d\u2019exercices, de séries et les temps de repos sont ajustés pour tenir dans ce temps.';
+    const D = [[30, '30 min', 'L\u2019essentiel : 3-4 exercices'], [45, '45 min', 'Séance courte et dense'], [60, '1 h', 'Séance complète'], [75, '1 h 15', 'Un exercice en plus'], [90, '1 h 30', 'Plus de volume']];
+    h = `<div class="tiles">${D.map(([m, t, st]) => tile('ob-set', 'duration:' + m, d.duration === m, `<span class="num" style="font-size:22px">${m}</span>`, t, st)).join('')}</div>
+      ${d.goal === 'force' && d.duration <= 30 ? '<p class="note">En force, les repos sont longs (3-4 min) : en 30 min, il restera 2 à 3 exercices.</p>' : ''}`;
   } else if (step === 'weeks') {
     title = 'Sur combien de temps ?'; sub = 'Le programme (macrocycle) est découpé en blocs de 4 semaines (mésocycles) : 3 semaines de charge, 1 semaine allégée.';
     h = `<div class="tiles">${[8, 12, 16, 24].map(w => tile('ob-set', 'weeks:' + w, d.weeks === w, `<span class="num" style="font-size:24px">${w}</span>`, w + ' semaines', Math.ceil(w / 4) + ' blocs · environ ' + Math.round(w / 4.3) + ' mois')).join('')}</div>
       <div class="row wrap" style="margin-top:22px;gap:12px"><span class="mute">Début :</span><div class="seg"><button class="${d.when !== 'next' ? 'on' : ''}" data-act="ob-set" data-v="when:now">Cette semaine</button><button class="${d.when === 'next' ? 'on' : ''}" data-act="ob-set" data-v="when:next">Lundi prochain</button></div></div>`;
   } else {
-    const g = GOALS.find(x => x.id === d.goal), l = LEVELS.find(x => x.id === d.level), s = SPORTS.find(x => x.id === d.sport);
+    const g = GOALS.find(x => x.id === d.goal), l = LEVELS.find(x => x.id === d.level), s = { name: sportsTxt(d) };
     title = 'Ton programme est prêt à être créé'; sub = 'Vérifie tes réponses. Tu pourras tout modifier plus tard dans ton profil.';
     h = `<div class="card" style="margin-top:22px"><dl class="kv">
       <dt>Objectif</dt><dd>${g ? g.name : '—'}</dd><dt>Niveau</dt><dd>${l ? l.name : '—'}</dd><dt>Sport</dt><dd>${s ? s.name : '—'}${d.comp ? ' · compétition le ' + (d.compDate ? dateFr(d.compDate, { day: 'numeric', month: 'long', year: 'numeric' }) : '(date non renseignée)') : ' · loisir'}</dd>
       <dt>Matériel</dt><dd>${['pdc', ...d.eq].map(id => EQUIP.find(e => e.id === id).name).join(', ')}</dd>
       <dt>Zones prioritaires</dt><dd>${d.zones.length ? d.zones.map(z => ZONES[z].name).join(', ') : 'Programme équilibré'}</dd>${d.sex === 'f' ? `<dt>Cycle</dt><dd>${CYCLE_TXT[d.cycle.mode] || '—'}</dd>` : ''}
-      <dt>Jours</dt><dd>${d.days.slice().sort().map(i => DAY_NAMES[i]).join(', ')}</dd><dt>Durée</dt><dd>${d.weeks} semaines (${Math.ceil(d.weeks / 4)} blocs)</dd></dl></div>`;
+      <dt>Jours</dt><dd>${d.days.slice().sort().map(i => DAY_NAMES[i]).join(', ')}</dd><dt>Temps par séance</dt><dd>${durTxt(d.duration)}</dd><dt>Durée</dt><dd>${d.weeks} semaines (${Math.ceil(d.weeks / 4)} blocs)</dd></dl></div>`;
   }
   const last = o.step === STEPS.length - 1;
   return `<div class="ob"><div class="row between"><div class="brand" style="margin:0;flex-direction:row;gap:10px">FORGE <span class="mute small" style="font-family:Barlow;font-weight:600;letter-spacing:0">Étape ${o.step + 1} / ${STEPS.length}</span></div>${S.profile ? `<button class="btn sm ghost" data-act="ob-cancel">${ic('x')} Annuler</button>` : ''}</div>
@@ -452,7 +478,7 @@ function viewHome() {
     const ph = PHASE[ns.week.phase];
     hero = `<div class="card hero"><div class="hx">
       <div class="row wrap"><span class="pill acc">${isToday ? 'Aujourd’hui' : dateFr(ns.date)}</span>${sc.status[s.key] === 'moved' ? '<span class="pill warn">Reprogrammée</span>' : ''}${ph[1] ? `<span class="pill ${ph[1]}">${ph[0]}</span>` : ''}${s.dayLabel ? `<span class="pill">${s.dayLabel}</span>` : ''}${s.tuned ? `<span class="pill ${s.tuned < 0 ? 'red' : 'ok'}">${s.tuned > 0 ? '+1' : '−1'} série</span>` : ''}</div>
-      <h2 class="h1" style="margin-top:10px">${esc(s.name)}</h2><div class="mute">${esc(s.focus)} · semaine ${ns.w + 1}</div>
+      <h2 class="h1" style="margin-top:10px">${esc(s.name)}</h2><div class="mute">${esc(s.focus)}${s.est ? ' · ≈ ' + s.est + ' min' : ''} · semaine ${ns.w + 1}</div>
       <ul class="exlist">${s.blocks.flatMap(b => b.items.map(it => `<li><span class="n">${EXERCISES[it.ex].n}</span><span class="mute small">${b.type === 'circuit' ? (b.rounds || it.sets) + ' tours × ' : it.sets + ' × '}${repsTxt(it)}</span></li>`)).slice(0, 8).join('')}</ul>
       <div class="row wrap" style="margin-top:16px"><button class="btn pri" data-act="start-plan" data-w="${ns.w}" data-i="${ns.i}">${ic('play')} Commencer</button><button class="btn" data-act="sess" data-w="${ns.w}" data-i="${ns.i}">Détails</button></div></div>
       <div class="hf">${first ? `<div data-anim="${first.ex}" style="width:min(100%,300px)"></div>` : ''}</div></div>`;
@@ -506,7 +532,7 @@ function viewPlan() {
   const p = plan(), cw = curWeek(), sc = schedule(), done = new Set(Object.keys(sc.status).filter(k => sc.status[k] === 'done'));
   const sel = ui.planWeek ?? Math.max(0, Math.min(cw, p.weeks.length - 1));
   const maxVol = Math.max(...p.weeks.map(w => w.sessions.reduce((a, s) => a + s.blocks.reduce((b, bl) => b + bl.items.reduce((c, it) => c + (it.sets || 0) * (bl.type === 'circuit' ? 1 : 1), 0), 0), 0)), 1);
-  const g = GOALS.find(x => x.id === S.profile.goal), lv = LEVELS.find(x => x.id === S.profile.level), sp = SPORTS.find(x => x.id === S.profile.sport);
+  const g = GOALS.find(x => x.id === S.profile.goal), lv = LEVELS.find(x => x.id === S.profile.level), sp = { ...(SPORTS.find(x => x.id === sportIds(S.profile)[0]) || SPORTS[0]), name: sportsTxt(S.profile) };
   const frise = p.weeks.map(w => {
     const vol = w.sessions.reduce((a, s) => a + s.blocks.reduce((b, bl) => b + bl.items.reduce((c, it) => c + (it.sets || 0), 0), 0), 0);
     const m = p.mesos[w.meso]; const ph = PHASE[w.phase];
@@ -519,10 +545,10 @@ function viewPlan() {
     const st = sc.status[s.key], isDone = st === 'done', d = sc.map[s.key];
     const n = s.blocks.reduce((a, b) => a + b.items.length, 0);
     const wd = DAY_NAMES[(new Date(d + 'T12:00').getDay() + 6) % 7];
-    return `<button class="sess ${isDone ? 'done' : ''}" data-act="sess" data-w="${W.n}" data-i="${i}" ${st === 'skipped' ? 'style="opacity:.5"' : ''}><span class="dbox"><b>${isDone ? ic('check') : new Date(d + 'T12:00').getDate()}</b><span>${wd.slice(0, 3)}</span></span><span class="grow"><b>${esc(s.name)}</b>${s.dayLabel ? ` <span class="pill">${s.dayLabel}</span>` : ''}${st === 'moved' ? ' <span class="pill warn">Reprogrammée</span>' : ''}${st === 'skipped' ? ' <span class="pill">Sautée</span>' : ''}${s.tuned ? ` <span class="pill ${s.tuned < 0 ? 'red' : 'ok'}">${s.tuned > 0 ? '+1' : '−1'} série</span>` : ''}<br><span class="mute small">${esc(s.focus)} · ${n} exercices${s.finisher ? ' · finisher' : ''}</span></span>${ic('chev')}</button>`;
+    return `<button class="sess ${isDone ? 'done' : ''}" data-act="sess" data-w="${W.n}" data-i="${i}" ${st === 'skipped' ? 'style="opacity:.5"' : ''}><span class="dbox"><b>${isDone ? ic('check') : new Date(d + 'T12:00').getDate()}</b><span>${wd.slice(0, 3)}</span></span><span class="grow"><b>${esc(s.name)}</b>${s.dayLabel ? ` <span class="pill">${s.dayLabel}</span>` : ''}${st === 'moved' ? ' <span class="pill warn">Reprogrammée</span>' : ''}${st === 'skipped' ? ' <span class="pill">Sautée</span>' : ''}${s.tuned ? ` <span class="pill ${s.tuned < 0 ? 'red' : 'ok'}">${s.tuned > 0 ? '+1' : '−1'} série</span>` : ''}<br><span class="mute small">${esc(s.focus)} · ${n} exercices${s.est ? ' · ≈ ' + s.est + ' min' : ''}${s.finisher ? ' · finisher' : ''}</span></span>${ic('chev')}</button>`;
   }).join('') || '<div class="empty">Pas de séance cette semaine.</div>';
   return `<div class="row between wrap"><div><div class="mute">Macrocycle de ${p.weeks.length} semaines · du ${dateFr(p.start, { day: 'numeric', month: 'long' })} au ${dateFr(sc.end || isoDate(addDays(p.start, p.weeks.length * 7 - 1)), { day: 'numeric', month: 'long', year: 'numeric' })}</div><h1 class="h1">Mon plan</h1></div>
-      <div class="row wrap"><span class="pill acc">${ic(g.icon)} ${g.name}</span><span class="pill">${lv.name}</span><span class="pill">${ic(sp.icon)} ${sp.name}</span>${(S.profile.zones || []).length ? `<span class="pill" style="background:rgba(255,122,69,.16);color:#ffb08f">Priorité : ${S.profile.zones.map(z => ZONES[z].name.split(' ')[0]).join(', ')}</span>` : ''}</div></div>
+      <div class="row wrap"><span class="pill acc">${ic(g.icon)} ${g.name}</span><span class="pill">${lv.name}</span><span class="pill">${ic(sp.icon)} ${sp.name}</span><span class="pill">${ic('timer')} ${durTxt(S.profile.duration || 60)}</span>${(S.profile.zones || []).length ? `<span class="pill" style="background:rgba(255,122,69,.16);color:#ffb08f">Priorité : ${S.profile.zones.map(z => ZONES[z].name.split(' ')[0]).join(', ')}</span>` : ''}</div></div>
     ${adjustBanners()}
     <div class="sec card"><div class="row between wrap"><h2 class="h2">Frise du programme</h2><span class="mute small">Hauteur = volume (séries) · contour blanc = semaine en cours</span></div><div class="frise" style="margin-top:14px">${frise}</div></div>
     <div class="sec"><h2 class="h2" style="margin-bottom:12px">Les blocs (mésocycles)</h2><div class="mesos">${p.mesos.map(m => `<div class="meso" style="--c:${m.color}"><b>${esc(m.name)}</b><div class="mute small">Semaines ${m.from + 1} à ${m.to + 1}</div><p class="small" style="margin:8px 0 0">${txt[Math.min(m.i, 3)]}</p></div>`).join('')}</div></div>
@@ -539,7 +565,7 @@ function sessionSheet(w, i) {
   const blocks = s.blocks.map((b, bi) => `<div class="block ${b.type}"><div class="bh">${b.type === 'superset' ? 'Superset · enchaîne sans repos, ' + restTxt(b.rest) + ' après le bloc' : b.type === 'circuit' ? (b.part ? esc(b.part) + ' · ' : '') + (b.rounds || b.items[0].sets) + ' tours · ' + restTxt(b.rest) + ' entre les tours' : 'Exercice · repos ' + restTxt(b.rest)}</div>
     ${b.items.map(it => { const ex = EXERCISES[it.ex]; return `<div class="wex"><div class="wexhd"><button class="anbox" data-act="ex" data-id="${ex.id}" aria-label="Voir ${esc(ex.n)}">${figureSvg(ex)}</button><div><b>${ex.n}</b><div class="target"><span class="pill acc">${b.type === 'circuit' ? '' : it.sets + ' × '}${repsTxt(it)}</span>${it.pct ? `<span class="pill">${Math.round(it.pct * 100)} % 1RM</span>` : ''}<span class="pill">RPE ${it.rpe}</span>${it.tempo ? `<span class="pill">tempo ${it.tempo}</span>` : ''}</div>${it.tech ? `<div class="small tech" style="margin-top:6px">${esc(it.tech)}</div>` : ''}</div>
       <div class="acts row">${it.slot !== undefined && !done ? `<button class="ibtn" data-act="swap-plan" data-w="${w}" data-i="${i}" data-slot="${it.slot}" data-ex="${ex.id}" data-rot="${rot}" aria-label="Remplacer">${ic('swap')}</button>` : ''}</div></div></div>`; }).join('')}</div>`).join('');
-  openSheet(`<div class="shd"><div class="grow"><div class="mute small">${dateFr(sc.map[s.key])}${st === 'moved' ? ' (prévue le ' + dateFr(s.date, { day: 'numeric', month: 'long' }) + ')' : ''} · semaine ${w + 1}</div><h2 class="h1">${esc(s.name)}</h2><div class="row wrap" style="margin-top:6px"><span class="pill">${esc(s.focus)}</span>${st === 'moved' ? '<span class="pill warn">Reprogrammée</span>' : ''}${st === 'skipped' ? '<span class="pill">Sautée</span>' : ''}${s.tuned ? `<span class="pill ${s.tuned < 0 ? 'red' : 'ok'}">Ajustée : ${s.tuned > 0 ? '+1' : '−1'} série</span>` : ''}${s.dayLabel ? `<span class="pill acc">${s.dayLabel}</span>` : ''}<span class="pill ${PHASE[p.weeks[w].phase][1]}">${PHASE[p.weeks[w].phase][0]}</span>${done ? '<span class="pill ok">Faite</span>' : ''}</div></div><button class="ibtn" data-act="close" aria-label="Fermer">${ic('x')}</button></div>
+  openSheet(`<div class="shd"><div class="grow"><div class="mute small">${dateFr(sc.map[s.key])}${st === 'moved' ? ' (prévue le ' + dateFr(s.date, { day: 'numeric', month: 'long' }) + ')' : ''} · semaine ${w + 1}</div><h2 class="h1">${esc(s.name)}</h2><div class="row wrap" style="margin-top:6px"><span class="pill">${esc(s.focus)}</span>${s.est ? `<span class="pill">${ic('timer')} ≈ ${s.est} min</span>` : ''}${st === 'moved' ? '<span class="pill warn">Reprogrammée</span>' : ''}${st === 'skipped' ? '<span class="pill">Sautée</span>' : ''}${s.tuned ? `<span class="pill ${s.tuned < 0 ? 'red' : 'ok'}">Ajustée : ${s.tuned > 0 ? '+1' : '−1'} série</span>` : ''}${s.dayLabel ? `<span class="pill acc">${s.dayLabel}</span>` : ''}<span class="pill ${PHASE[p.weeks[w].phase][1]}">${PHASE[p.weeks[w].phase][0]}</span>${done ? '<span class="pill ok">Faite</span>' : ''}</div></div><button class="ibtn" data-act="close" aria-label="Fermer">${ic('x')}</button></div>
     <div class="note"><b>Échauffement</b><ul class="cues">${s.warmup.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>${prev(s.prevStart || [])}
     ${blocks}
     ${s.finisher ? `<div class="note" style="margin-top:16px;border-left:4px solid var(--warn)"><b>Finisher</b> · ${esc(s.finisher.name)}<br>${s.finisher.ex.map(id => EXERCISES[id].n).join(' + ')}${s.finisher.reps ? ' (' + esc(s.finisher.reps) + ')' : ''}</div>` : ''}
@@ -909,7 +935,7 @@ function logSheet(id) {
 
 /* ================= profil ================= */
 function viewProfile() {
-  const P = S.profile, g = GOALS.find(x => x.id === P.goal), l = LEVELS.find(x => x.id === P.level), sp = SPORTS.find(x => x.id === P.sport);
+  const P = S.profile, g = GOALS.find(x => x.id === P.goal), l = LEVELS.find(x => x.id === P.level), sp = { name: sportsTxt(P) };
   const p = plan();
   const mains = [...new Set(p.weeks[0].sessions.flatMap(s => s.blocks.flatMap(b => b.items.map(it => it.ex))))].filter(id => { const e = EXERCISES[id]; return e.k === 'poly' && e.eq.length; }).slice(0, 8);
   const since = S.logs.length - (S.logsAtBackup || 0);
@@ -917,7 +943,7 @@ function viewProfile() {
   return `<div class="row between wrap"><div><div class="mute">Ton profil</div><h1 class="h1">Profil et réglages</h1></div><button class="btn pri" data-act="ob-edit">${ic('edit')} Modifier mes réponses</button></div>
     ${installEvt && !isInstalled() ? `<div class="sec card row wrap between" style="border-color:var(--acc)"><div class="row">${ic('device')}<div><b>Installer Forge sur cet appareil</b><div class="mute small">Icône sur l\u2019écran d\u2019accueil, plein écran, fonctionne sans Internet.</div></div></div><button class="btn pri" data-act="install">${ic('down')} Installer</button></div>` : ''}
     <div class="sec grid g2">
-      <div class="card"><h2 class="h2">Mon programme</h2><dl class="kv" style="margin-top:12px"><dt>Objectif</dt><dd>${g.name}</dd><dt>Niveau</dt><dd>${l.name}</dd><dt>Sport</dt><dd>${sp.name}${P.comp ? ' · compétition ' + (P.compDate ? 'le ' + dateFr(P.compDate, { day: 'numeric', month: 'long' }) : '') : ' · loisir'}</dd><dt>Matériel</dt><dd>${['pdc', ...P.eq].map(id => EQUIP.find(e => e.id === id).name).join(', ')}</dd><dt>Zones prioritaires</dt><dd>${(P.zones || []).length ? P.zones.map(z => ZONES[z].name).join(', ') : 'Équilibré'}</dd>${P.sex === 'f' ? `<dt>Cycle</dt><dd>${CYCLE_TXT[(P.cycle || {}).mode] || 'Non suivi'}</dd>` : ''}<dt>Jours</dt><dd>${P.days.slice().sort().map(i => DAY_NAMES[i]).join(', ')}</dd><dt>Durée</dt><dd>${P.weeks} semaines</dd></dl>
+      <div class="card"><h2 class="h2">Mon programme</h2><dl class="kv" style="margin-top:12px"><dt>Objectif</dt><dd>${g.name}</dd><dt>Niveau</dt><dd>${l.name}</dd><dt>Sport</dt><dd>${sp.name}${P.comp ? ' · compétition ' + (P.compDate ? 'le ' + dateFr(P.compDate, { day: 'numeric', month: 'long' }) : '') : ' · loisir'}</dd><dt>Matériel</dt><dd>${['pdc', ...P.eq].map(id => EQUIP.find(e => e.id === id).name).join(', ')}</dd><dt>Zones prioritaires</dt><dd>${(P.zones || []).length ? P.zones.map(z => ZONES[z].name).join(', ') : 'Équilibré'}</dd>${P.sex === 'f' ? `<dt>Cycle</dt><dd>${CYCLE_TXT[(P.cycle || {}).mode] || 'Non suivi'}</dd>` : ''}<dt>Jours</dt><dd>${P.days.slice().sort().map(i => DAY_NAMES[i]).join(', ')}</dd><dt>Temps par séance</dt><dd>${durTxt(P.duration || 60)}</dd><dt>Durée</dt><dd>${P.weeks} semaines</dd></dl>
         <div class="field" style="margin-top:14px;max-width:260px"><label for="pstart">Début du programme (lundi)</label><input id="pstart" type="date" class="inp" value="${esc(p.start)}" data-in="p-start"></div>
         ${P.sex === 'f' && (P.cycle || {}).mode && P.cycle.mode !== 'off' ? `<button class="btn sm danger" style="margin-top:12px" data-act="cycle-erase">${ic('trash')} Effacer mes données de cycle</button>` : ''}
         ${Object.keys(S.overrides).length ? `<button class="btn sm" style="margin-top:12px" data-act="reset-ov">${ic('swap')} Annuler mes ${Object.keys(S.overrides).length} remplacements d’exercices</button>` : ''}</div>
@@ -956,9 +982,22 @@ const A = {
   'confirm-yes': () => { const cb = confirmCb; confirmCb = null; closeSheet(); cb && cb(); },
   // questionnaire
   'ob-set': el => {
-    const [k, v] = el.dataset.v.split(':'); const d = obDraft().d; d[k] = ['level', 'weeks'].includes(k) ? +v : k === 'comp' ? v === '1' : v;
+    const [k, v] = el.dataset.v.split(':'); const d = obDraft().d; d[k] = ['level', 'weeks', 'duration'].includes(k) ? +v : k === 'comp' ? v === '1' : v;
     if (k === 'sex' && !d.zonesTouched) d.zones = v === 'f' ? ZONES_FEMME.slice() : [];
     render();
+  },
+  'welcome-install': async () => {
+    if (installEvt) { const e = installEvt; e.prompt(); let ok = false; try { ok = (await e.userChoice).outcome === 'accepted'; } catch (x) { } installEvt = null; if (ok) ui.installed = true; else ui.installHelp = true; render(); return; }
+    ui.installHelp = true; render(); window.scrollTo(0, document.body.scrollHeight);
+  },
+  'welcome-web': () => { try { localStorage.setItem('forge-welcome', '1'); } catch (e) { } render(); window.scrollTo(0, 0); },
+  'ob-sport': el => {
+    const d = obDraft().d, v = el.dataset.v;
+    if (v === 'aucun') d.sports = ['aucun'];
+    else if (d.sports.includes(v)) d.sports = d.sports.filter(x => x !== v);
+    else if (d.sports.filter(x => x !== 'aucun').length >= 3) { toast('3 sports maximum'); return; }
+    else d.sports = [...d.sports.filter(x => x !== 'aucun'), v];
+    d.sport = d.sports[0] || null; render();
   },
   'ob-cyc': el => { obDraft().d.cycle.mode = el.dataset.v; render(); },
   'ob-zone': el => { const d = obDraft().d, v = el.dataset.v; d.zonesTouched = true; d.zones = !v ? [] : d.zones.includes(v) ? d.zones.filter(x => x !== v) : [...d.zones, v]; render(); },
@@ -971,7 +1010,7 @@ const A = {
   'ob-finish': () => {
     const d = obDraft().d;
     const start = d.when === 'next' ? addDays(mondayOf(new Date()), 7) : mondayOf(new Date());
-    const changed = !S.profile || ['goal', 'level', 'sport', 'days', 'eq', 'zones', 'sex'].some(k => JSON.stringify(S.profile[k]) !== JSON.stringify(d[k]));
+    const changed = !S.profile || ['goal', 'level', 'sports', 'duration', 'days', 'eq', 'zones', 'sex'].some(k => JSON.stringify(S.profile[k]) !== JSON.stringify(d[k]));
     S.profile = { ...d, start: S.profile && !changed && S.profile.start ? S.profile.start : isoDate(start), oneRM: (S.profile && S.profile.oneRM) || {} };
     if (d.sex === 'f' && d.cycle && d.cycle.mode === 'naturel' && d.cycle.last) { S.periods = S.periods || []; if (!S.periods.includes(d.cycle.last)) { S.periods.push(d.cycle.last); S.periods.sort(); } }
     if (d.sex !== 'f' || !d.cycle || d.cycle.mode === 'off') S.periods = [];
